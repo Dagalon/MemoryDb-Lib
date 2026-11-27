@@ -12,8 +12,7 @@ public sealed class ConnectionManager : ConnectionManagerBase<DuckDBConnection>
     private ConnectionManager() { }
 
     /// <summary>
-    /// Provides access to the singleton instance of the connection manager.
-    /// </summary>
+    /// Provides haccess to the singletonrta
     public static ConnectionManager GetInstance()
     {
         return LazyInstance.Value;
