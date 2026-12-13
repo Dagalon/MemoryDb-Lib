@@ -71,23 +71,22 @@ public static class MemoryDbSqliteExcelFunctions
         }
     }
 
-    [ExcelFunction(Name = "MEMORY_DB.SQLITE.CREATE.TABLE", Description = "Creates a SQLite table from an Excel range. First row must contain headers.", Category = Category, IsThreadSafe = true)]
+    [ExcelFunction(Name = "MEMORY_DB.SQLITE.CREATE.TABLE", Description = "Creates a SQLite table from an Excel range or a semicolon-delimited CSV. CSV types are inferred from the first data row.", Category = Category, IsThreadSafe = true)]
     public static string CreateTable(string databaseId, string table, object[,] range, string path, object dependency)
     {
         using var operationScope = Manager.AcquireOperation(databaseId);
         try
         {
-            if (string.IsNullOrEmpty(path)) 
+            if (string.IsNullOrEmpty(path))
             {
-                var output_range = Relational.RelationalCreateTable(table, range, databaseId, isDuckDb: false);
-                return ExcelOutput.FromOperationString(output_range);
+                var rangeOutput = Relational.RelationalCreateTable(table, range, databaseId, isDuckDb: false);
+                return ExcelOutput.FromOperationString(rangeOutput);
             }
 
             var connection = Manager.GetConnection(databaseId);
-            var output = SqliteDB_Memory_Lib.SqLiteLiteTools.CreateTable(connection, databaseId, table, path);
+            var schema = CsvFirstRowSchema.Read(path);
+            var output = SqliteDB_Memory_Lib.SqLiteLiteTools.CreateTable(connection, databaseId, table, path, schema);
             return ExcelOutput.FromStatus(output);
-
-            
         }
         catch (Exception ex)
         {

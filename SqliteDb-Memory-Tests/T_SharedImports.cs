@@ -51,6 +51,40 @@ public class SharedImports
     }
 
     [Test]
+    public void CsvWithSchemaStreamsTypedValuesAndRollsBackInvalidReplacement()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            using var db = SqLiteLiteTools.GetInstance(null);
+            db.Open();
+            var schema = new (string Name, Type Type)[]
+            {
+                ("id", typeof(int)), ("name", typeof(string)), ("active", typeof(bool))
+            };
+            File.WriteAllText(path, "id;name;active\n1;007;true\n2;;false\n;;\n");
+            Assert.That(SqLiteLiteTools.CreateTable(db, "main", "items", path, schema).IsSuccess, Is.True);
+
+            File.WriteAllText(path, "id;name;active\n3;new;true\nbad;invalid;false\n");
+            Assert.That(SqLiteLiteTools.CreateTable(db, "main", "items", path, schema).IsSuccess, Is.False);
+
+            using var query = db.CreateCommand();
+            query.CommandText = "SELECT id, name, active FROM items ORDER BY id";
+            using var rows = query.ExecuteReader();
+            Assert.That(rows.Read(), Is.True);
+            Assert.That(rows.GetInt64(0), Is.EqualTo(1));
+            Assert.That(rows.GetString(1), Is.EqualTo("007"));
+            Assert.That(rows.GetInt64(2), Is.EqualTo(1));
+            Assert.That(rows.Read(), Is.True);
+            Assert.That(rows.GetInt64(0), Is.EqualTo(2));
+            Assert.That(rows.IsDBNull(1), Is.True);
+            Assert.That(rows.GetInt64(2), Is.Zero);
+            Assert.That(rows.Read(), Is.False);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Test]
     public void SqlFileHelpersReadWhileOpenForWriting()
     {
         var path = Path.GetTempFileName();

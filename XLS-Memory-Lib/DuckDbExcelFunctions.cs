@@ -70,14 +70,41 @@ public static class MemoryDbDuckDbExcelFunctions
         }
     }
 
-    [ExcelFunction(Name = "MEMORY_DB.DUCKDB.CREATE.TABLE", Description = "Creates a DuckDB table from an Excel range. First row must contain headers.", Category = Category, IsThreadSafe = true)]
-    public static string CreateTable(string databaseId, string table, object[,] range, object dependency)
+    [ExcelFunction(Name = "MEMORY_DB.DUCKDB.CREATE.TABLE", Description = "Creates a DuckDB table from an Excel range or a semicolon-delimited CSV. CSV types are inferred from the first data row.", Category = Category, IsThreadSafe = true)]
+    public static string CreateTable(string databaseId, string table, object[,] range, object dependency,
+        [ExcelArgument(Description = "Optional CSV path. When provided, the Excel range is ignored.")] string path = "")
     {
         using var operationScope = Manager.AcquireOperation(databaseId);
         try
         {
-            var output = Relational.RelationalCreateTable(table, range, databaseId, isDuckDb: true);
-            return ExcelOutput.FromOperationString(output);
+            if (string.IsNullOrEmpty(path))
+            {
+                var rangeOutput = Relational.RelationalCreateTable(table, range, databaseId, isDuckDb: true);
+                return ExcelOutput.FromOperationString(rangeOutput);
+            }
+
+            var schema = CsvFirstRowSchema.Read(path);
+            var connection = Manager.GetConnection(databaseId);
+            var output = DuckDb_Memory_Lib.QueryExecutor.CreateCsvTable(
+                connection, string.IsNullOrWhiteSpace(databaseId) ? "main" : databaseId, table, path, schema);
+            return ExcelOutput.FromStatus(output);
+        }
+        catch (Exception ex)
+        {
+            return ExcelOutput.Error(ex);
+        }
+    }
+
+    [ExcelFunction(Name = "MEMORY_DB.DUCKDB.CREATE.CSV.TABLE", Description = "Creates or replaces a DuckDB table from a semicolon-delimited CSV with headers.", Category = Category, IsThreadSafe = true)]
+    public static string CreateCsvTable(string databaseId, string table, string csvPath, object dependency)
+    {
+        using var operationScope = Manager.AcquireOperation(databaseId);
+        try
+        {
+            var connection = Manager.GetConnection(databaseId);
+            var output = DuckDb_Memory_Lib.QueryExecutor.CreateCsvTable(
+                connection, string.IsNullOrWhiteSpace(databaseId) ? "main" : databaseId, table, csvPath);
+            return ExcelOutput.FromStatus(output);
         }
         catch (Exception ex)
         {

@@ -32,6 +32,19 @@ public static class MemoryDbLiteDbExcelFunctions
         return Tables.Vector("Collection", names.Cast<object>());
     }
 
+    [ExcelFunction(Name = "MEMORY_DB.LITEDB.CREATE.CSV.COLLECTION", Description = "Creates or replaces a LiteDB collection from a semicolon-delimited CSV with headers.", Category = Category, IsThreadSafe = true)]
+    public static string CreateCsvCollection(string alias, string collection, string csvPath, object dependency)
+    {
+        try
+        {
+            return ExcelOutput.FromStatus(Manager.CreateCsvCollection(alias, collection, csvPath));
+        }
+        catch (Exception ex)
+        {
+            return ExcelOutput.Error(ex);
+        }
+    }
+
     [ExcelFunction(Name = "MEMORY_DB.LITEDB.INSERT.JSON", Description = "Inserts one JSON document into a LiteDB collection.", Category = Category, IsThreadSafe = true)]
     public static string InsertJson(string alias, string collection, string jsonDocument)
     {

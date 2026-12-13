@@ -1,4 +1,3 @@
-using System.Data;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
@@ -49,33 +48,26 @@ namespace SqliteDB_Memory_Lib
 
                 try
                 {
+                    var parameters = new SqliteParameter[noColumns];
+                    for (var j = 0; j < noColumns; j++)
+                    {
+                        var parameter = cmd.CreateParameter();
+                        parameter.ParameterName = SqLiteLiteTools.ParameterName(j);
+                        cmd.Parameters.Add(parameter);
+                        parameters[j] = parameter;
+                    }
+
                     for (var i = 0; i < noRows; i++)
                     {
-                        cmd.Parameters.Clear();
-
                         var jumpRow = true;
 
                         for (var j = 0; j < noColumns; j++)
                         {
                             var value = values[i, j];
+                            parameters[j].Value = value ?? DBNull.Value;
 
-                            if (!string.IsNullOrEmpty(value?.ToString()))
+                            if (jumpRow && !string.IsNullOrEmpty(value?.ToString()))
                                 jumpRow = false;
-
-                            var parameter = cmd.CreateParameter();
-                            parameter.ParameterName = SqLiteLiteTools.ParameterName(j);
-
-                            if (value is string text)
-                            {
-                                parameter.DbType = DbType.String;
-                                parameter.Value = text;
-                            }
-                            else
-                            {
-                                parameter.Value = value ?? DBNull.Value;
-                            }
-
-                            cmd.Parameters.Add(parameter);
                         }
 
                         if (!jumpRow)

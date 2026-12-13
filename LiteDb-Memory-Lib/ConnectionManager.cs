@@ -1,5 +1,9 @@
 using System.Diagnostics;
+using System.Globalization;
+using CsvHelper;
+using CsvHelper.Configuration;
 using LiteDB;
+using MemoryDb_Lib.Shared;
 using System.Threading;
 
 namespace LiteDb_Memory_Lib;
@@ -239,6 +243,82 @@ public sealed class ConnectionManager
 
         db.Checkpoint();
         return EnumsLiteDbMemory.Output.SUCCESS;
+    }
+
+    /// <summary>
+    /// Replaces a collection with documents streamed from a semicolon-delimited CSV.
+    /// Nonempty fields are stored as text. Empty fields become BSON null.
+    /// </summary>
+    public EnumsLiteDbMemory.Output CreateCsvCollection(string alias, string collection, string path)
+    {
+        using var operationScope = AcquireOperation(alias);
+        ArgumentException.ThrowIfNullOrWhiteSpace(alias);
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
+
+        var db = GetDatabase(alias, createIfMissing: false);
+        if (db is null)
+            return EnumsLiteDbMemory.Output.DB_NOT_FOUND;
+        if (string.IsNullOrWhiteSpace(path))
+            return EnumsLiteDbMemory.Output.PATH_IS_NULL_OR_EMPTY;
+        if (!File.Exists(path))
+            return EnumsLiteDbMemory.Output.PATH_NOT_FOUND;
+
+        using var reader = SharedFile.OpenText(path);
+        using var csv = new CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
+        {
+            HasHeaderRecord = true,
+            Delimiter = ";",
+            DetectColumnCountChanges = true
+        });
+
+        if (!csv.Read())
+            return EnumsLiteDbMemory.Output.PATH_IS_NULL_OR_EMPTY;
+
+        csv.ReadHeader();
+        var headers = csv.HeaderRecord!;
+        if (headers.Any(string.IsNullOrWhiteSpace) ||
+            headers.Distinct(StringComparer.OrdinalIgnoreCase).Count() != headers.Length)
+            throw new InvalidDataException("CSV headers must be nonempty and unique.");
+
+        if (!csv.Read())
+            return EnumsLiteDbMemory.Output.PATH_IS_NULL_OR_EMPTY;
+
+        IEnumerable<BsonDocument> ReadDocuments()
+        {
+            do
+            {
+                var document = new BsonDocument();
+                for (var i = 0; i < headers.Length; i++)
+                {
+                    var value = csv.GetField(i);
+                    if (string.IsNullOrEmpty(value) && string.Equals(headers[i], "_id", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    document[headers[i]] = string.IsNullOrEmpty(value) ? BsonValue.Null : new BsonValue(value);
+                }
+
+                yield return document;
+            } while (csv.Read());
+        }
+
+        if (!db.BeginTrans())
+            throw new InvalidOperationException("CSV import requires a new LiteDB transaction.");
+
+        try
+        {
+            var target = db.GetCollection<BsonDocument>(collection);
+            if (db.CollectionExists(collection))
+                target.DeleteAll();
+
+            target.Insert(ReadDocuments());
+            db.Commit();
+            return EnumsLiteDbMemory.Output.SUCCESS;
+        }
+        catch
+        {
+            db.Rollback();
+            throw;
+        }
     }
 
     /// <summary>

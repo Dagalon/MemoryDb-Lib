@@ -4,7 +4,6 @@ using CsvHelper.Configuration;
 using Microsoft.Data.Sqlite;
 using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace SqliteDB_Memory_Lib;
@@ -153,11 +152,18 @@ public static partial class SqLiteLiteTools
                 throw new InvalidDataException("CSV file has no header row.");
             }
             
-            var values = new List<List<object>>();
-           
+            var noColumns = fields.Length;
+            var fieldIndexes = new int[noColumns];
+            for (var j = 0; j < noColumns; j++)
+                fieldIndexes[j] = csv.GetFieldIndex(fields[j]);
+
+            var values = new List<object[]>();
+
             while (csv.Read())
             {
-                var row = fields.Select(field => NetTypeToSqLiteType.StrTryParse(csv.GetField(field))).Select(fieldValue => fieldValue.Item1).ToList();
+                var row = new object[noColumns];
+                for (var j = 0; j < noColumns; j++)
+                    row[j] = NetTypeToSqLiteType.StrTryParse(csv.GetField(fieldIndexes[j])).Item1;
 
                 values.Add(row);
             }
@@ -166,7 +172,6 @@ public static partial class SqLiteLiteTools
          
            
             var noRows = values.Count;
-            var noColumns = fields.Length;
             var arrayValues = new object[noRows, noColumns];
             for (var i = 0; i < noRows; i++)
             {

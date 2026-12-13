@@ -87,6 +87,48 @@ public static class QueryExecutor
     }
     
     /// <summary>
+    /// Creates or replaces a table from a semicolon-delimited CSV with a header.
+    /// </summary>
+    public static EnumsDuckMemory.Output CreateCsvTable(
+        DuckDBConnection db, string idDataBase, string idTable, string csvPath) =>
+        CreateCsvTable(db, idDataBase, idTable, csvPath, null);
+
+    public static EnumsDuckMemory.Output CreateCsvTable(
+        DuckDBConnection db, string idDataBase, string idTable, string csvPath,
+        IReadOnlyList<(string Name, Type Type)>? schema)
+    {
+        using var operationScope = new MemoryDb_Lib.Shared.OperationScope(db);
+        if (string.IsNullOrWhiteSpace(csvPath))
+            return EnumsDuckMemory.Output.PATH_IS_NULL_OR_EMPTY;
+
+        if (!File.Exists(csvPath))
+            return EnumsDuckMemory.Output.PATH_NOT_FOUND;
+
+        try
+        {
+            var table = $"{DuckTools.QuoteIdentifier(idDataBase)}.{DuckTools.QuoteIdentifier(idTable)}";
+            var columnsOption = "";
+            if (schema is not null)
+            {
+                var columns = schema.Select(column =>
+                    $"'{column.Name.Replace("'", "''")}': '{NetTypeToDuckDbType.GetDuckDbType(column.Type)}'");
+                columnsOption = $", columns = {{{string.Join(", ", columns)}}}";
+            }
+
+            using var cmd = new DuckDBCommand(
+                $"CREATE OR REPLACE TABLE {table} AS SELECT * FROM read_csv(?, delim = ';', header = true{columnsOption})", db);
+            cmd.Parameters.Add(new DuckDBParameter { Value = Path.GetFullPath(csvPath) });
+            cmd.ExecuteNonQuery();
+            return EnumsDuckMemory.Output.SUCCESS;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            return EnumsDuckMemory.Output.ERROR_TO_EXECUTE_QUERY;
+        }
+    }
+
+    /// <summary>
     /// Executes a SQL statement and returns the resulting rows.
     /// </summary>
     public static (EnumsDuckMemory.Output, List<Dictionary<string, object>>) ExecuteQryReader(DuckDBConnection db, string qry)
