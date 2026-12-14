@@ -31,3 +31,5 @@ MSBuild/LiteDB-Memory-Lib.sln.DotSettings.user
 /XLS-Memory-Tests/bin
 /XLS-Memory-Tests/.idea
 /Artifacts/
+.vs/*
+**/.vs/

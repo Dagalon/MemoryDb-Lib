@@ -50,7 +50,7 @@ namespace SqliteDB_Memory_Lib
             if (bool.TryParse(value, out bool boolValue))
                 return (boolValue, typeof(bool));
 
-            if (DateTime.TryParse(value, CultureInfo.InvariantCulture, out DateTime dateValue))
+            if (MemoryDb_Lib.Shared.SharedDateTime.TryParse(value, out DateTime dateValue))
                 return (dateValue, typeof(DateTime));
 
             return (value, typeof(string));

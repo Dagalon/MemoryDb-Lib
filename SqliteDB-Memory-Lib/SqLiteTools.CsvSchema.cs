@@ -126,7 +126,8 @@ public static partial class SqLiteLiteTools
         _ when type == typeof(long) => static value => long.Parse(value, CultureInfo.InvariantCulture),
         _ when type == typeof(double) => static value => double.Parse(value, CultureInfo.InvariantCulture),
         _ when type == typeof(bool) => static value => bool.Parse(value) ? 1 : 0,
-        _ when type == typeof(DateTime) => static value => DateTime.Parse(value, CultureInfo.InvariantCulture),
+        _ when type == typeof(DateTime) => static value => MemoryDb_Lib.Shared.SharedDateTime.TryParse(value, out var date)
+            ? date : throw new FormatException($"'{value}' is not a supported date."),
         _ => throw new ArgumentException($"Unsupported CSV column type: {type}.", nameof(type))
     };
 }

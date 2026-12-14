@@ -130,6 +130,7 @@ public static partial class SqLiteLiteTools
             return EnumsSqliteMemory.Output.PATH_NOT_FOUND;
         }
 
+
         try
         {
             using var reader = SharedFile.OpenText(pathCsvValues);

@@ -66,7 +66,7 @@ public static class NetTypeToDuckDbType
         if (DateOnly.TryParse(value, out var dateValue))
             return (dateValue, typeof(DateOnly));
 
-        if (DateTime.TryParse(value, out var timestampValue))
+        if (MemoryDb_Lib.Shared.SharedDateTime.TryParse(value, out var timestampValue))
             return (timestampValue, typeof(DateTime));
 
         // UUID (DuckDB UUID)

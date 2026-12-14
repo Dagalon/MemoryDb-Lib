@@ -106,6 +106,15 @@ public static class QueryExecutor
 
         try
         {
+            // Read through SharedFile so Excel or another process may keep the source open.
+            // DuckDB opens paths natively, so stage a consistent readable copy first.
+            var sharedReadPath = Path.Combine(Path.GetTempPath(), $"memorydb-{Guid.NewGuid():N}.csv");
+            try
+            {
+                using (var source = MemoryDb_Lib.Shared.SharedFile.OpenRead(csvPath))
+                using (var destination = new FileStream(sharedReadPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    source.CopyTo(destination);
+
             var table = $"{DuckTools.QuoteIdentifier(idDataBase)}.{DuckTools.QuoteIdentifier(idTable)}";
             var columnsOption = "";
             if (schema is not null)
@@ -117,9 +126,15 @@ public static class QueryExecutor
 
             using var cmd = new DuckDBCommand(
                 $"CREATE OR REPLACE TABLE {table} AS SELECT * FROM read_csv(?, delim = ';', header = true{columnsOption})", db);
-            cmd.Parameters.Add(new DuckDBParameter { Value = Path.GetFullPath(csvPath) });
+            cmd.Parameters.Add(new DuckDBParameter { Value = sharedReadPath });
             cmd.ExecuteNonQuery();
             return EnumsDuckMemory.Output.SUCCESS;
+            }
+            finally
+            {
+                if (File.Exists(sharedReadPath))
+                    File.Delete(sharedReadPath);
+            }
         }
         catch (Exception ex)
         {
