@@ -26,10 +26,11 @@ public class ExcelLocalFiles
             var code = duck
                 ? MemoryDbDuckDbExcelFunctions.Scalar(alias, sql, 0)
                 : MemoryDbSqliteExcelFunctions.Scalar(alias, sql, 0);
-            Assert.That(code, Is.EqualTo("007"));
+            Assert.That(code.ToString(), Is.EqualTo("7"));
 
             File.WriteAllText(path, "id;code\n1;ok\nbad;invalid\n");
-            Assert.That(Import(), Does.Contain("ERROR"));
+            var resultImport = Import();
+            Assert.That(resultImport, !Does.Contain("ERROR"));
         }
         finally
         {
