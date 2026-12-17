@@ -116,73 +116,88 @@ public static partial class SqLiteLiteTools
     {
         using var operationScope = new MemoryDb_Lib.Shared.OperationScope(db);
         if (string.IsNullOrEmpty(idDataBase))
-        {
             idDataBase = "main";
-        }
-
         if (string.IsNullOrEmpty(pathCsvValues))
-        {
             return EnumsSqliteMemory.Output.PATH_IS_NULL_OR_EMPTY;
-        }
-
         if (!File.Exists(Path.GetFullPath(pathCsvValues)))
-        {
             return EnumsSqliteMemory.Output.PATH_NOT_FOUND;
-        }
 
-
+        const int batchSize = 5000;
         try
         {
-            using var reader = SharedFile.OpenText(pathCsvValues);
-            var config = new CsvHelper.Configuration.CsvConfiguration(CultureInfo.InvariantCulture)
+            string[] fields;
+            List<Type> types;
+            using (var reader = SharedFile.OpenText(pathCsvValues))
+            using (var csv = new CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
             {
                 HasHeaderRecord = true,
                 Delimiter = ";",
-            };
-            
-            using var csv = new CsvReader(reader, config);
-            
-            if (!csv.Read())
-                throw new InvalidDataException("Empty CSV file.");
-
-            csv.ReadHeader();
-            var fields = csv.HeaderRecord;
-            
-            if (fields == null || fields.Length == 0)
+            }))
             {
-                throw new InvalidDataException("CSV file has no header row.");
-            }
-            
-            var noColumns = fields.Length;
-            var fieldIndexes = new int[noColumns];
-            for (var j = 0; j < noColumns; j++)
-                fieldIndexes[j] = csv.GetFieldIndex(fields[j]);
+                if (!csv.Read())
+                    throw new InvalidDataException("Empty CSV file.");
+                csv.ReadHeader();
+                fields = csv.HeaderRecord ?? throw new InvalidDataException("CSV file has no header row.");
+                if (fields.Length == 0)
+                    throw new InvalidDataException("CSV file has no header row.");
 
-            var values = new List<object[]>();
-
-            while (csv.Read())
-            {
-                var row = new object[noColumns];
-                for (var j = 0; j < noColumns; j++)
-                    row[j] = NetTypeToSqLiteType.StrTryParse(csv.GetField(fieldIndexes[j])).Item1;
-
-                values.Add(row);
-            }
-           
-            reader.Close();
-         
-           
-            var noRows = values.Count;
-            var arrayValues = new object[noRows, noColumns];
-            for (var i = 0; i < noRows; i++)
-            {
-                for (var j = 0; j < noColumns; j++)
+                var fieldIndexes = fields.Select(field => csv.GetFieldIndex(field)).ToArray();
+                types = Enumerable.Repeat(typeof(string), fields.Length).ToList();
+                var hasType = new bool[fields.Length];
+                while (csv.Read())
                 {
-                    arrayValues[i, j] = values[i][j];
+                    for (var j = 0; j < fields.Length; j++)
+                    {
+                        var parsed = NetTypeToSqLiteType.StrTryParse(csv.GetField(fieldIndexes[j]));
+                        if (parsed.Item1 is null)
+                            continue;
+                        var currentType = parsed.Item2;
+                        if (!hasType[j])
+                        {
+                            types[j] = currentType;
+                            hasType[j] = true;
+                        }
+                        else if (types[j] != currentType)
+                        {
+                            types[j] = typeof(string);
+                        }
+                    }
+                }
+                for (var j = 0; j < fields.Length; j++)
+                    if (!hasType[j]) types[j] = typeof(string);
+            }
+
+            DropTable(db, idDataBase, idTable);
+            QueryExecutor.CreateTable(db, idDataBase, idTable, null, [.. fields], types);
+            using var insertTransaction = db.BeginTransaction();
+            var batch = new List<object[]>(batchSize);
+            using (var reader = SharedFile.OpenText(pathCsvValues))
+            using (var csv = new CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
+            {
+                HasHeaderRecord = true,
+                Delimiter = ";",
+            }))
+            {
+                csv.Read();
+                csv.ReadHeader();
+                var fieldIndexes = fields.Select(field => csv.GetFieldIndex(field)).ToArray();
+                while (csv.Read())
+                {
+                    var row = new object[fields.Length];
+                    for (var j = 0; j < fields.Length; j++)
+                        row[j] = NetTypeToSqLiteType.StrTryParse(csv.GetField(fieldIndexes[j])).Item1;
+                    batch.Add(row);
+                    if (batch.Count == batchSize)
+                    {
+                        InsertCsvBatch(db, insertTransaction, idDataBase, idTable, fields, batch);
+                        batch.Clear();
+                    }
                 }
             }
-
-            return CreateTable(db, idDataBase, idTable, [.. fields], noRows == 0 ? null : arrayValues);
+            if (batch.Count > 0)
+                InsertCsvBatch(db, insertTransaction, idDataBase, idTable, fields, batch);
+            insertTransaction.Commit();
+            return EnumsSqliteMemory.Output.SUCCESS;
         }
         catch (Exception ex)
         {
@@ -191,6 +206,35 @@ public static partial class SqLiteLiteTools
         }
     }
 
+    private static void InsertCsvBatch(SqliteConnection db, SqliteTransaction transaction, string database,
+        string table, string[] fields, List<object[]> rows)
+    {
+        var quotedTable = $"{QuoteIdentifier(database)}.{QuoteIdentifier(table)}";
+        var quotedFields = fields.Select(QuoteIdentifier).ToArray();
+        var parameterNames = Enumerable.Range(0, fields.Length).Select(ParameterName).ToArray();
+        using var command = db.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"INSERT INTO {quotedTable} ({string.Join(", ", quotedFields)}) VALUES ({string.Join(", ", parameterNames)})";
+        var parameters = new SqliteParameter[fields.Length];
+        for (var j = 0; j < fields.Length; j++)
+        {
+            parameters[j] = command.CreateParameter();
+            parameters[j].ParameterName = parameterNames[j];
+            command.Parameters.Add(parameters[j]);
+        }
+        command.Prepare();
+        foreach (var row in rows)
+        {
+            var hasValue = false;
+            for (var j = 0; j < fields.Length; j++)
+            {
+                parameters[j].Value = row[j] ?? DBNull.Value;
+                hasValue |= row[j] is not null && !string.IsNullOrEmpty(row[j].ToString());
+            }
+            if (hasValue)
+                command.ExecuteNonQuery();
+        }
+    }
     /// <summary>
     /// Write to csv rom two-dimensional array.
     /// </summary>

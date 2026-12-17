@@ -2,7 +2,7 @@
 
 MemoryDb-Lib provides named, in-memory database helpers for **LiteDB, SQLite and DuckDB**, plus a **64-bit Excel-DNA add-in**. It supports file-backed databases, data imports and synchronous coordination of operations on the same database alias.
 
-The solution targets `net10.0-windows`. See [CLASS_STRUCTURE.md](CLASS_STRUCTURE.md) for the class inventory, relationships and exact worksheet signatures.
+The solution targets `net8.0-windows`. See [CLASS_STRUCTURE.md](CLASS_STRUCTURE.md) for the class inventory, relationships and exact worksheet signatures.
 
 ## Projects
 
@@ -18,7 +18,7 @@ The solution targets `net10.0-windows`. See [CLASS_STRUCTURE.md](CLASS_STRUCTURE
 
 ## Requirements and dependencies
 
-Use Windows with the .NET 10 SDK to build the full solution. Loading the add-in requires 64-bit Microsoft Excel and a compatible installed .NET runtime. C# 13 is the shared language setting; some test projects use `latest`.
+Use Windows with the .NET 8 SDK to build the full solution. Loading the add-in requires 64-bit Microsoft Excel and a compatible installed .NET runtime. C# 12 is the shared language setting; some test projects use `latest`.
 
 The versions below are declared by the repository, not a claim that they are the latest available:
 
@@ -155,7 +155,7 @@ The current project builds only the 64-bit add-in. Build it with:
 dotnet build XLS-Memory-Lib/XLS-Memory-Lib.csproj -c Release
 ```
 
-The packed output is under `XLS-Memory-Lib/bin/Release/net10.0-windows/publish/`. Preserve the deployment layout, including `native/x64` when present. Load the `.xll` through Excel's **File > Options > Add-ins > Manage Excel Add-ins > Browse**.
+The packed output is under `XLS-Memory-Lib/bin/Release/net8.0-windows/publish/`. Preserve the deployment layout, including `native/x64` when present. Load the `.xll` through Excel's **File > Options > Add-ins > Manage Excel Add-ins > Browse**.
 
 All registered function names start with `MEMORY_DB.`:
 
@@ -219,7 +219,7 @@ The script produces `Artifacts/Memory.DB.<version>.nupkg` and copies the complet
 
 `Memory.DB` references the three engine projects. Normal packing records those project dependencies; it is not a single package bundling all engine assemblies. A consumer feed must provide the referenced packages as well.
 
-[CI](.github/workflows/ci.yml) builds and tests pull requests and pushes targeting `develop` / `main` on `windows-latest`. After successful tests on `main`, separate jobs create NuGet and Excel add-in artifacts. They upload workflow artifacts; they do not publish to NuGet.org or install the add-in on a user's machine. The workflow currently uses `checkout@v7`, `setup-dotnet@v6` and `upload-artifact@v7` with the .NET 10 SDK.
+[CI](.github/workflows/ci.yml) builds and tests pull requests and pushes targeting `develop` / `main` on `windows-latest`. After successful tests on `main`, separate jobs create NuGet and Excel add-in artifacts. They upload workflow artifacts; they do not publish to NuGet.org or install the add-in on a user's machine. The workflow currently uses `checkout@v7`, `setup-dotnet@v6` and `upload-artifact@v7` with the .NET 8 SDK.
 
 ## License
 
